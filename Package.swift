@@ -25,6 +25,9 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9113", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-9114", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9204", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-9297", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-10008", branch: "main"),
     ],
     targets: [
         .target(
@@ -36,6 +39,9 @@ let package = Package(
                 .product(name: "IETF RFC 9110 Additional Status Codes", package: "ietf-rfc-9110"),
                 .product(name: "IETF RFC 9113", package: "ietf-rfc-9113"),
                 .product(name: "IETF RFC 9114", package: "ietf-rfc-9114"),
+                .product(name: "IETF RFC 9204", package: "ietf-rfc-9204"),
+                .product(name: "IETF RFC 9297", package: "ietf-rfc-9297"),
+                .product(name: "IETF RFC 10008", package: "ietf-rfc-10008"),
             ]
         ),
         .target(

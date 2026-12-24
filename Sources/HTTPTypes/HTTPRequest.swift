@@ -14,6 +14,7 @@
 
 // Changed by rule-forks from the original. The changes are in the history of this repository.
 
+import IETF_RFC_10008
 import IETF_RFC_9110
 
 public struct HTTPRequest: Sendable, Hashable {
@@ -440,5 +441,5 @@ extension HTTPRequest.Method {
 
     public static var patch: Self { .init(.patch) }
 
-    public static var query: Self { .init(unchecked: "QUERY") }
+    public static var query: Self { .init(.query) }
 }

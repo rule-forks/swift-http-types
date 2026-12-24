@@ -4,7 +4,7 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `apple/swift-http-types`. Not affiliated with `apple`.
 
-The API of Apple's [swift-http-types](https://github.com/apple/swift-http-types) 1.9.0, over rule.codes' [ietf-rfc-9110](https://github.com/rule-codes/ietf-rfc-9110), [ietf-rfc-9113](https://github.com/rule-codes/ietf-rfc-9113) and [ietf-rfc-9114](https://github.com/rule-codes/ietf-rfc-9114).
+The API of Apple's [swift-http-types](https://github.com/apple/swift-http-types) 1.9.0, over rule.codes' [ietf-rfc-9110](https://github.com/rule-codes/ietf-rfc-9110), [ietf-rfc-9113](https://github.com/rule-codes/ietf-rfc-9113), [ietf-rfc-9114](https://github.com/rule-codes/ietf-rfc-9114), [ietf-rfc-9204](https://github.com/rule-codes/ietf-rfc-9204), [ietf-rfc-9297](https://github.com/rule-codes/ietf-rfc-9297) and [ietf-rfc-10008](https://github.com/rule-codes/ietf-rfc-10008).
 
 Code that is written against Apple's library builds against this one when its manifest changes the lines below. The modules are still `HTTPTypes` and `HTTPTypesFoundation`, and Apple's own tests pass against it.
 
@@ -12,8 +12,8 @@ Code that is written against Apple's library builds against this one when its ma
 |---|---|
 | The value of an `HTTPField` | a wrapper that holds a `Field.Value` of ietf-rfc-9110, which keeps octets that are not UTF-8 as they came. The wrapper holds what is Apple's choice: every control character becomes a space, not only the three that RFC 9110 forbids; text values are equal as Swift strings are, so also when their octets differ; a value is coded as ISO Latin 1 |
 | `HTTPField.Name` | Apple's two strings, checked by the token rule of ietf-rfc-9110. The names of the pseudo-header fields are those of ietf-rfc-9113 |
-| `HTTPRequest.Method`, `HTTPResponse.Status` | Apple's types; their values and the kinds of status come from ietf-rfc-9110 and its additional status codes. `QUERY` is Apple's |
-| `HTTP2ErrorCode`, `HTTP3ErrorCode` | wrappers over `Error.Code` of ietf-rfc-9113 and ietf-rfc-9114. The codes of QPACK and of datagrams are Apple's |
+| `HTTPRequest.Method`, `HTTPResponse.Status` | Apple's types; their values and the kinds of status come from ietf-rfc-9110 and its additional status codes, and `QUERY` from ietf-rfc-10008 |
+| `HTTP2ErrorCode`, `HTTP3ErrorCode` | wrappers over `Error.Code` of ietf-rfc-9113 and ietf-rfc-9114. The codes of QPACK come from ietf-rfc-9204, and the code of datagrams from ietf-rfc-9297; as in Apple's library, the description of the latter shows no name |
 | `HTTPFields`, `HTTPRequest`, `HTTPResponse` and their pseudo-header fields, `init(parsed:)`, `HTTPVersion` | Apple's code: it keeps an indexing strategy with each field, and accepts messages that RFC 9113 calls malformed, which the types of rule.codes refuse |
 | `HTTPRequest.url` and `HTTPTypesFoundation` | Apple's code, over Foundation |
 

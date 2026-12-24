@@ -16,6 +16,8 @@
 
 import IETF_RFC
 import IETF_RFC_9114
+import IETF_RFC_9204
+import IETF_RFC_9297
 
 public struct HTTP3ErrorCode: Sendable, Hashable, RawRepresentable {
     public let rawValue: UInt64
@@ -65,23 +67,19 @@ extension HTTP3ErrorCode {
 
     public static var versionFallback: Self { .init(.versionFallback) }
 
-    public static var qpackDecompressionFailed: Self { .init(rawValue: 0x0200) }
+    public static var qpackDecompressionFailed: Self { .init(.qpackDecompressionFailed) }
 
-    public static var qpackEncoderStreamError: Self { .init(rawValue: 0x0201) }
+    public static var qpackEncoderStreamError: Self { .init(.qpackEncoderStream) }
 
-    public static var qpackDecoderStreamError: Self { .init(rawValue: 0x0202) }
+    public static var qpackDecoderStreamError: Self { .init(.qpackDecoderStream) }
 
-    public static var datagramError: Self { .init(rawValue: 0x33) }
+    public static var datagramError: Self { .init(.datagram) }
 }
 
 extension HTTP3ErrorCode: CustomStringConvertible {
     private var name: String? {
-        switch self {
-        case .qpackDecompressionFailed: "QPACK_DECOMPRESSION_FAILED"
-        case .qpackEncoderStreamError: "QPACK_ENCODER_STREAM_ERROR"
-        case .qpackDecoderStreamError: "QPACK_DECODER_STREAM_ERROR"
-        default: IETF.RFC.`9114`.Error.Code(rawValue: self.rawValue).name
-        }
+        let code = IETF.RFC.`9114`.Error.Code(rawValue: self.rawValue)
+        return code.name ?? IETF.RFC.`9204`.name(for: code)
     }
 
     public var description: String {
