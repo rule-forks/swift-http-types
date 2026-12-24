@@ -137,17 +137,14 @@ public struct HTTPFields: Sendable {
         let canonicalName = name.canonicalName
         var existingIndex = self.firstIndex(ofCanonicalName: canonicalName)
         var newFieldIterator = fieldSequence.makeIterator()
-        var toDelete = RangeSet<Int>()
         while let index = existingIndex {
-            if let field = newFieldIterator.next() {
-                self._fields[index] = field
-            } else {
-                toDelete.insert(index, within: self._fields)
+            guard let field = newFieldIterator.next() else {
+                let kept = self._fields[index...].filter { $0.name.canonicalName != canonicalName }
+                self._fields.replaceSubrange(index..., with: kept)
+                return
             }
+            self._fields[index] = field
             existingIndex = self.firstIndex(ofCanonicalName: canonicalName, from: index + 1)
-        }
-        if !toDelete.isEmpty {
-            self._fields.removeSubranges(toDelete)
         }
         while let field = newFieldIterator.next() {
             self.append(field: field)

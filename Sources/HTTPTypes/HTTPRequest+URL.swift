@@ -108,13 +108,13 @@
         fileprivate var httpRequestComponents: (scheme: [UInt8], authority: [UInt8]?, path: [UInt8]) {
             #if !canImport(FoundationEssentials) && canImport(CoreFoundation)
                 let url = self.absoluteURL as CFURL
-                let length = unsafe CFURLGetBytes(url, nil, 0)
+                let length = CFURLGetBytes(url, nil, 0)
                 let bytes = unsafe [UInt8](unsafeUninitializedCapacity: length) { buffer, count in
                     count = unsafe CFURLGetBytes(url, buffer.baseAddress, buffer.count)
                 }
 
                 func range(_ component: CFURLComponentType) -> Range<Int>? {
-                    let range = unsafe CFURLGetByteRangeForComponent(url, component, nil)
+                    let range = CFURLGetByteRangeForComponent(url, component, nil)
                     return range.location == kCFNotFound ? nil : range.location..<range.location + range.length
                 }
 
