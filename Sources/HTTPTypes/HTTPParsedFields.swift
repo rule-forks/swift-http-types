@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift open source project
 //
@@ -10,17 +10,15 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-#if !hasFeature(Embedded) || compiler(>=6.4)
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+import IETF_RFC
+import IETF_RFC_9113
 
 struct HTTPParsedFields {
-    private var method: HTTPField.Value?
-    private var scheme: HTTPField.Value?
-    private var authority: HTTPField.Value?
-    private var path: HTTPField.Value?
-    private var extendedConnectProtocol: HTTPField.Value?
-    private var status: HTTPField.Value?
+    private var pseudo: [IETF.RFC.`9113`.Field.Pseudo: HTTPField.Value] = [:]
 
     private var contentLength: HTTPField.Value?
     private var contentDisposition: HTTPField.Value?
@@ -28,7 +26,7 @@ struct HTTPParsedFields {
 
     private var fields: HTTPFields
 
-    enum ParsingError: Error {
+    enum ParsingError: Swift.Error {
         case invalidName
         case invalidPseudoName
         case invalidPseudoValue
@@ -67,57 +65,32 @@ struct HTTPParsedFields {
             if !self.fields.isEmpty {
                 throw ParsingError.pseudoNotFirst
             }
-            switch field.name {
-            case .method:
-                if self.method != nil {
-                    throw ParsingError.multiplePseudo
-                }
-                self.method = field.rawValue
-            case .scheme:
-                if self.scheme != nil {
-                    throw ParsingError.multiplePseudo
-                }
-                self.scheme = field.rawValue
-            case .authority:
-                if self.authority != nil {
-                    throw ParsingError.multiplePseudo
-                }
-                self.authority = field.rawValue
-            case .path:
-                if self.path != nil {
-                    throw ParsingError.multiplePseudo
-                }
-                self.path = field.rawValue
-            case .protocol:
-                if self.extendedConnectProtocol != nil {
-                    throw ParsingError.multiplePseudo
-                }
-                self.extendedConnectProtocol = field.rawValue
-            case .status:
-                if self.status != nil {
-                    throw ParsingError.multiplePseudo
-                }
-                self.status = field.rawValue
-            default:
+            guard let name = IETF.RFC.`9113`.Field.Pseudo(name: field.name.rawName) else {
                 throw ParsingError.invalidPseudoName
+            }
+            guard self.pseudo.updateValue(field.octets, forKey: name) == nil else {
+                throw ParsingError.multiplePseudo
             }
         } else {
             switch field.name {
             case .contentLength:
-                if let contentLength = self.contentLength, contentLength != field.rawValue {
+                if let contentLength = self.contentLength, contentLength != field.octets {
                     throw ParsingError.multipleContentLength
                 }
-                self.contentLength = field.rawValue
+                self.contentLength = field.octets
+
             case .contentDisposition:
-                if let contentDisposition = self.contentDisposition, contentDisposition != field.rawValue {
+                if let contentDisposition = self.contentDisposition, contentDisposition != field.octets {
                     throw ParsingError.multipleContentDisposition
                 }
-                self.contentDisposition = field.rawValue
+                self.contentDisposition = field.octets
+
             case .location:
-                if let location = self.location, location != field.rawValue {
+                if let location = self.location, location != field.octets {
                     throw ParsingError.multipleLocation
                 }
-                self.location = field.rawValue
+                self.location = field.octets
+
             default:
                 break
             }
@@ -127,23 +100,23 @@ struct HTTPParsedFields {
 
     var request: HTTPRequest {
         get throws {
-            guard let method = self.method else {
+            guard let method = self.pseudo[.method] else {
                 throw ParsingError.requestWithoutMethod
             }
             guard let requestMethod = HTTPRequest.Method(method.string) else {
                 throw ParsingError.invalidMethod
             }
-            if self.status != nil {
+            if self.pseudo[.status] != nil {
                 throw ParsingError.requestWithResponsePseudo
             }
             var request = HTTPRequest(
                 method: requestMethod,
-                scheme: self.scheme,
-                authority: self.authority,
-                path: self.path,
+                scheme: self.pseudo[.scheme],
+                authority: self.pseudo[.authority],
+                path: self.pseudo[.path],
                 headerFields: self.fields
             )
-            if let extendedConnectProtocol = self.extendedConnectProtocol {
+            if let extendedConnectProtocol = self.pseudo[.protocol] {
                 request.pseudoHeaderFields.extendedConnectProtocol = HTTPField(
                     name: .protocol,
                     uncheckedValue: extendedConnectProtocol
@@ -155,26 +128,22 @@ struct HTTPParsedFields {
 
     var response: HTTPResponse {
         get throws {
-            guard let statusString = self.status?.string else {
+            guard let statusString = self.pseudo[.status]?.string else {
                 throw ParsingError.responseWithoutStatus
             }
-            if self.method != nil || self.scheme != nil || self.authority != nil || self.path != nil
-                || self.extendedConnectProtocol != nil
-            {
+            if self.pseudo.count > 1 {
                 throw ParsingError.responseWithRequestPseudo
             }
-            if !HTTPResponse.Status.isValidStatus(statusString) {
+            guard HTTPResponse.Status.isValidStatus(statusString), let code = Int(statusString) else {
                 throw ParsingError.invalidStatus
             }
-            return HTTPResponse(status: .init(code: Int(statusString)!), headerFields: self.fields)
+            return HTTPResponse(status: .init(code: code), headerFields: self.fields)
         }
     }
 
     var trailerFields: HTTPFields {
         get throws {
-            if self.method != nil || self.scheme != nil || self.authority != nil || self.path != nil
-                || self.extendedConnectProtocol != nil || self.status != nil
-            {
+            if !self.pseudo.isEmpty {
                 throw ParsingError.trailerFieldsWithPseudo
             }
             return self.fields
@@ -190,7 +159,7 @@ extension HTTPRequest {
         path: HTTPField.Value?,
         headerFields: HTTPFields
     ) {
-        let methodField = HTTPField(name: .method, uncheckedValue: HTTPField.Value(unchecked: method.rawValue))
+        let methodField = HTTPField(name: .method, uncheckedValue: HTTPField.Value(unchecked: method.description))
         let schemeField = scheme.map { HTTPField(name: .scheme, uncheckedValue: $0) }
         let authorityField = authority.map { HTTPField(name: .authority, uncheckedValue: $0) }
         let pathField = path.map { HTTPField(name: .path, uncheckedValue: $0) }
@@ -204,43 +173,23 @@ extension HTTPRequest {
     }
 }
 
-@available(HTTPTypes 1.2, *)
 extension HTTPRequest {
-    /// Create an HTTP request with an array of parsed `HTTPField`. The fields must include the
-    /// necessary request pseudo header fields.
-    ///
-    /// - Parameter fields: The array of parsed `HTTPField` produced by HPACK or QPACK decoders
-    ///                     used in modern HTTP versions.
     public init(parsed fields: [HTTPField]) throws {
         let parsedFields = try HTTPParsedFields(parsed: fields)
         self = try parsedFields.request
     }
 }
 
-@available(HTTPTypes 1.2, *)
 extension HTTPResponse {
-    /// Create an HTTP response with an array of parsed `HTTPField`. The fields must include the
-    /// necessary response pseudo header fields.
-    ///
-    /// - Parameter fields: The array of parsed `HTTPField` produced by HPACK or QPACK decoders
-    ///                     used in modern HTTP versions.
     public init(parsed fields: [HTTPField]) throws {
         let parsedFields = try HTTPParsedFields(parsed: fields)
         self = try parsedFields.response
     }
 }
 
-@available(HTTPTypes 1.2, *)
 extension HTTPFields {
-    /// Create an HTTP trailer fields with an array of parsed `HTTPField`. The fields must not
-    /// include any pseudo header fields.
-    ///
-    /// - Parameter fields: The array of parsed `HTTPField` produced by HPACK or QPACK decoders
-    ///                     used in modern HTTP versions.
     public init(parsedTrailerFields fields: [HTTPField]) throws {
         let parsedFields = try HTTPParsedFields(parsed: fields)
         self = try parsedFields.trailerFields
     }
 }
-
-#endif

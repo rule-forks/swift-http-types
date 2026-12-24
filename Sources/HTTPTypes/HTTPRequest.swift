@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift open source project
 //
@@ -10,68 +10,49 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-/// An HTTP request message consisting of pseudo header fields and header fields.
-///
-/// Currently supported pseudo header fields are ":method", ":scheme", ":authority", ":path", and
-/// ":protocol". Conveniences are provided to set these pseudo header fields through a URL and
-/// strings.
-///
-/// In a legacy HTTP/1 context, the ":scheme" is ignored and the ":authority" is translated into
-/// the "Host" header.
-@available(HTTPTypes 1.0, *)
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+import IETF_RFC_9110
+
 public struct HTTPRequest: Sendable, Hashable {
-    /// The HTTP request method
     public struct Method: Sendable, Hashable, RawRepresentable, LosslessStringConvertible {
-        /// The string value of the request.
         public let rawValue: String
 
-        /// Create a request method from a string. Returns nil if the string contains invalid
-        /// characters defined in RFC 9110.
-        ///
-        /// https://www.rfc-editor.org/rfc/rfc9110.html#name-methods
-        ///
-        /// - Parameter method: The method string. It can be accessed from the `rawValue` property.
-        @inlinable
         public init?(_ method: String) {
-            guard HTTPField.isValidToken(method) else {
+            guard HTTPField.isToken(method.utf8) else {
                 return nil
             }
-            self.rawValue = method
+            self.init(unchecked: method)
         }
 
-        @inlinable
         public init?(rawValue: String) {
             self.init(rawValue)
         }
 
-        @inlinable
-        init(unchecked: String) {
-            self.rawValue = unchecked
+        init(unchecked method: String) {
+            self.rawValue = method
         }
 
-        @inlinable
+        init(_ method: IETF.RFC.`9110`.Method) {
+            self.rawValue = method.rawValue
+        }
+
         public var description: String {
             self.rawValue
         }
     }
 
-    /// The HTTP request method.
-    ///
-    /// A convenient way to access the value of the ":method" pseudo header field.
     public var method: Method {
         get {
             Method(unchecked: self.pseudoHeaderFields.method.value)
         }
         set {
-            self.pseudoHeaderFields.method.rawValue = HTTPField.Value(unchecked: newValue.rawValue)
+            self.pseudoHeaderFields.method.octets = HTTPField.Value(unchecked: newValue.description)
         }
     }
 
-    /// A convenient way to access the value of the ":scheme" pseudo header field.
-    ///
-    /// The scheme is ignored in a legacy HTTP/1 context.
     public var scheme: String? {
         get {
             self.pseudoHeaderFields.scheme?.value
@@ -90,9 +71,6 @@ public struct HTTPRequest: Sendable, Hashable {
         }
     }
 
-    /// A convenient way to access the value of the ":authority" pseudo header field.
-    ///
-    /// The authority is translated into the "Host" header in a legacy HTTP/1 context.
     public var authority: String? {
         get {
             self.pseudoHeaderFields.authority?.value
@@ -111,7 +89,6 @@ public struct HTTPRequest: Sendable, Hashable {
         }
     }
 
-    /// A convenient way to access the value of the ":path" pseudo header field.
     public var path: String? {
         get {
             self.pseudoHeaderFields.path?.value
@@ -130,7 +107,6 @@ public struct HTTPRequest: Sendable, Hashable {
         }
     }
 
-    /// A convenient way to access the value of the ":protocol" pseudo header field.
     public var extendedConnectProtocol: String? {
         get {
             self.pseudoHeaderFields.extendedConnectProtocol?.value
@@ -149,8 +125,8 @@ public struct HTTPRequest: Sendable, Hashable {
         }
     }
 
-    /// The pseudo header fields of a request.
     public struct PseudoHeaderFields: Sendable, Hashable {
+        // SAFETY: the storage is private to a value that writes it only while it holds the one reference.
         private final class _Storage: @unchecked Sendable, Hashable {
             var method: HTTPField
             var scheme: HTTPField?
@@ -198,18 +174,13 @@ public struct HTTPRequest: Sendable, Hashable {
 
         private var _storage: _Storage
 
-        /// The underlying ":method" pseudo header field.
-        ///
-        /// The value of this field must be a valid method.
-        ///
-        /// https://www.rfc-editor.org/rfc/rfc9110.html#name-methods
         public var method: HTTPField {
             get {
                 self._storage.method
             }
             set {
                 precondition(newValue.name == .method, "Cannot change pseudo-header field name")
-                precondition(newValue.rawValue.isValidToken, "Invalid character in method field")
+                precondition(newValue.octets.isValidToken, "Invalid character in method field")
 
                 if !isKnownUniquelyReferenced(&self._storage) {
                     self._storage = self._storage.copy()
@@ -218,7 +189,6 @@ public struct HTTPRequest: Sendable, Hashable {
             }
         }
 
-        /// The underlying ":scheme" pseudo header field.
         public var scheme: HTTPField? {
             get {
                 self._storage.scheme
@@ -235,7 +205,6 @@ public struct HTTPRequest: Sendable, Hashable {
             }
         }
 
-        /// The underlying ":authority" pseudo header field.
         public var authority: HTTPField? {
             get {
                 self._storage.authority
@@ -252,7 +221,6 @@ public struct HTTPRequest: Sendable, Hashable {
             }
         }
 
-        /// The underlying ":path" pseudo header field.
         public var path: HTTPField? {
             get {
                 self._storage.path
@@ -269,7 +237,6 @@ public struct HTTPRequest: Sendable, Hashable {
             }
         }
 
-        /// The underlying ":protocol" pseudo header field.
         public var extendedConnectProtocol: HTTPField? {
             get {
                 self._storage.extendedConnectProtocol
@@ -303,21 +270,12 @@ public struct HTTPRequest: Sendable, Hashable {
         }
     }
 
-    /// The pseudo header fields.
     public var pseudoHeaderFields: PseudoHeaderFields
 
-    /// The request header fields.
     public var headerFields: HTTPFields
 
-    /// Create an HTTP request with values of pseudo header fields and header fields.
-    /// - Parameters:
-    ///   - method: The request method.
-    ///   - scheme: The value of the ":scheme" pseudo header field.
-    ///   - authority: The value of the ":authority" pseudo header field.
-    ///   - path: The value of the ":path" pseudo header field.
-    ///   - headerFields: The request header fields.
     public init(method: Method, scheme: String?, authority: String?, path: String?, headerFields: HTTPFields = [:]) {
-        let methodField = HTTPField(name: .method, uncheckedValue: HTTPField.Value(unchecked: method.rawValue))
+        let methodField = HTTPField(name: .method, uncheckedValue: HTTPField.Value(unchecked: method.description))
         let schemeField = scheme.map { HTTPField(name: .scheme, value: $0) }
         let authorityField = authority.map { HTTPField(name: .authority, value: $0) }
         let pathField = path.map { HTTPField(name: .path, value: $0) }
@@ -331,7 +289,6 @@ public struct HTTPRequest: Sendable, Hashable {
     }
 }
 
-@available(HTTPTypes 1.0, *)
 extension HTTPRequest: CustomDebugStringConvertible {
     public var debugDescription: String {
         "(\(self.pseudoHeaderFields.method.value)) \((self.pseudoHeaderFields.scheme?.value).map { "\($0)://" } ?? "")\(self.pseudoHeaderFields.authority?.value ?? "")\(self.pseudoHeaderFields.path?.value ?? "")"
@@ -340,194 +297,148 @@ extension HTTPRequest: CustomDebugStringConvertible {
 
 #if !hasFeature(Embedded)
 
-@available(HTTPTypes 1.0, *)
-extension HTTPRequest.PseudoHeaderFields: Codable {
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.unkeyedContainer()
-        try container.encode(self.method)
-        if let scheme = self.scheme {
-            try container.encode(scheme)
-        }
-        if let authority = self.authority {
-            try container.encode(authority)
-        }
-        if let path = self.path {
-            try container.encode(path)
-        }
-        if let extendedConnectProtocol = self.extendedConnectProtocol {
-            try container.encode(extendedConnectProtocol)
-        }
-    }
-
-    public init(from decoder: Decoder) throws {
-        var container = try decoder.unkeyedContainer()
-        var method: HTTPField?
-        var scheme: HTTPField?
-        var authority: HTTPField?
-        var path: HTTPField?
-        var extendedConnectProtocol: HTTPField?
-        while !container.isAtEnd {
-            let field = try container.decode(HTTPField.self)
-            switch field.name {
-            case .method:
-                guard method == nil else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "Multiple \":method\" pseudo header fields"
-                    )
-                }
-                method = field
-            case .scheme:
-                guard scheme == nil else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "Multiple \":scheme\" pseudo header fields"
-                    )
-                }
-                scheme = field
-            case .authority:
-                guard authority == nil else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "Multiple \":authority\" pseudo header fields"
-                    )
-                }
-                authority = field
-            case .path:
-                guard path == nil else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "Multiple \":path\" pseudo header fields"
-                    )
-                }
-                path = field
-            case .protocol:
-                guard extendedConnectProtocol == nil else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "Multiple \":protocol\" pseudo header fields"
-                    )
-                }
-                extendedConnectProtocol = field
-            default:
-                guard field.name.rawName.utf8.first == UInt8(ascii: ":") else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "\"\(field)\" is not a pseudo header field"
-                    )
-                }
+    extension HTTPRequest.PseudoHeaderFields: Codable {
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.unkeyedContainer()
+            try container.encode(self.method)
+            if let scheme = self.scheme {
+                try container.encode(scheme)
+            }
+            if let authority = self.authority {
+                try container.encode(authority)
+            }
+            if let path = self.path {
+                try container.encode(path)
+            }
+            if let extendedConnectProtocol = self.extendedConnectProtocol {
+                try container.encode(extendedConnectProtocol)
             }
         }
-        guard let method else {
-            throw DecodingError.dataCorruptedError(
-                in: container,
-                debugDescription: "\":method\" pseudo header field is missing"
+
+        public init(from decoder: any Decoder) throws {
+            var container = try decoder.unkeyedContainer()
+            var method: HTTPField?
+            var scheme: HTTPField?
+            var authority: HTTPField?
+            var path: HTTPField?
+            var extendedConnectProtocol: HTTPField?
+            while !container.isAtEnd {
+                let field = try container.decode(HTTPField.self)
+                switch field.name {
+                case .method:
+                    guard method == nil else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "Multiple \":method\" pseudo header fields"
+                        )
+                    }
+                    method = field
+
+                case .scheme:
+                    guard scheme == nil else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "Multiple \":scheme\" pseudo header fields"
+                        )
+                    }
+                    scheme = field
+
+                case .authority:
+                    guard authority == nil else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "Multiple \":authority\" pseudo header fields"
+                        )
+                    }
+                    authority = field
+
+                case .path:
+                    guard path == nil else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "Multiple \":path\" pseudo header fields"
+                        )
+                    }
+                    path = field
+
+                case .protocol:
+                    guard extendedConnectProtocol == nil else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "Multiple \":protocol\" pseudo header fields"
+                        )
+                    }
+                    extendedConnectProtocol = field
+
+                default:
+                    guard field.name.rawName.utf8.first == UInt8(ascii: ":") else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "\"\(field)\" is not a pseudo header field"
+                        )
+                    }
+                }
+            }
+            guard let method else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "\":method\" pseudo header field is missing"
+                )
+            }
+            guard method.octets.isValidToken else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "\"\(method.value)\" is not a valid method"
+                )
+            }
+            self.init(
+                method: method,
+                scheme: scheme,
+                authority: authority,
+                path: path,
+                extendedConnectProtocol: extendedConnectProtocol
             )
         }
-        guard method.rawValue.isValidToken else {
-            throw DecodingError.dataCorruptedError(
-                in: container,
-                debugDescription: "\"\(method.value)\" is not a valid method"
-            )
+    }
+
+    extension HTTPRequest: Codable {
+        enum CodingKeys: String, CodingKey {
+            case pseudoHeaderFields
+            case headerFields
         }
-        self.init(
-            method: method,
-            scheme: scheme,
-            authority: authority,
-            path: path,
-            extendedConnectProtocol: extendedConnectProtocol
-        )
-    }
-}
 
-@available(HTTPTypes 1.0, *)
-extension HTTPRequest: Codable {
-    enum CodingKeys: String, CodingKey {
-        case pseudoHeaderFields
-        case headerFields
-    }
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(self.pseudoHeaderFields, forKey: .pseudoHeaderFields)
+            try container.encode(self.headerFields, forKey: .headerFields)
+        }
 
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.pseudoHeaderFields, forKey: .pseudoHeaderFields)
-        try container.encode(self.headerFields, forKey: .headerFields)
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.pseudoHeaderFields = try container.decode(PseudoHeaderFields.self, forKey: .pseudoHeaderFields)
+            self.headerFields = try container.decode(HTTPFields.self, forKey: .headerFields)
+        }
     }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.pseudoHeaderFields = try container.decode(PseudoHeaderFields.self, forKey: .pseudoHeaderFields)
-        self.headerFields = try container.decode(HTTPFields.self, forKey: .headerFields)
-    }
-}
 
 #endif
 
-@available(HTTPTypes 1.0, *)
 extension HTTPRequest.Method {
-    /// GET
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var get: Self { .init(unchecked: "GET") }
+    public static var get: Self { .init(.get) }
 
-    /// HEAD
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var head: Self { .init(unchecked: "HEAD") }
+    public static var head: Self { .init(.head) }
 
-    /// POST
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var post: Self { .init(unchecked: "POST") }
+    public static var post: Self { .init(.post) }
 
-    /// PUT
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var put: Self { .init(unchecked: "PUT") }
+    public static var put: Self { .init(.put) }
 
-    /// DELETE
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var delete: Self { .init(unchecked: "DELETE") }
+    public static var delete: Self { .init(.delete) }
 
-    /// CONNECT
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var connect: Self { .init(unchecked: "CONNECT") }
-    /// OPTIONS
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var options: Self { .init(unchecked: "OPTIONS") }
+    public static var connect: Self { .init(.connect) }
+    public static var options: Self { .init(.options) }
 
-    /// TRACE
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var trace: Self { .init(unchecked: "TRACE") }
+    public static var trace: Self { .init(.trace) }
 
-    /// PATCH
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc5789.html
-    @inlinable
-    public static var patch: Self { .init(unchecked: "PATCH") }
+    public static var patch: Self { .init(.patch) }
 
-    /// QUERY
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc10008.html
-    @available(HTTPTypes 1.7, *)
-    @inlinable
     public static var query: Self { .init(unchecked: "QUERY") }
-
-    /// CONNECT-UDP
-    static var connectUDP: Self { .init(unchecked: "CONNECT-UDP") }
-
-    var isSafe: Bool {
-        self == .get || self == .head || self == .options || self == .query
-    }
 }

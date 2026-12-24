@@ -1,109 +1,48 @@
-# Swift HTTP Types
+# apple-swift-http-types
 
-Swift HTTP Types are version-independent HTTP currency types designed for both clients and servers. They provide a common set of representations for HTTP requests and responses, focusing on modern HTTP features.
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
-## Getting Started
+A fork of `apple/swift-http-types`. Not affiliated with `apple`.
 
-Add the following dependency clause to your Package.swift:
+The API of Apple's [swift-http-types](https://github.com/apple/swift-http-types) 1.9.0, over rule.codes' [ietf-rfc-9110](https://github.com/rule-codes/ietf-rfc-9110), [ietf-rfc-9113](https://github.com/rule-codes/ietf-rfc-9113) and [ietf-rfc-9114](https://github.com/rule-codes/ietf-rfc-9114).
 
-```swift
-dependencies: [
-    .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0")
-]
-```
+Code that is written against Apple's library builds against this one when its manifest changes the lines below. The modules are still `HTTPTypes` and `HTTPTypesFoundation`, and Apple's own tests pass against it.
 
-The `HTTPTypes` library exposes the core HTTP currency types, including `HTTPRequest`, `HTTPResponse`, and `HTTPFields`, as well as the HTTP/2 and HTTP/3 error code types `HTTP2ErrorCode` and `HTTP3ErrorCode`.
-
-The `HTTPTypesFoundation` library provides conveniences for using new HTTP types with Foundation, including bidirectional convertors between the new types and Foundation URL types, and URLSession convenience methods with the new types.
-
-The `NIOHTTPTypes`, `NIOHTTPTypesHTTP1`, and `NIOHTTPTypesHTTP2` libraries provide channel handlers for translating the version-specific NIO HTTP types with the new HTTP types. They can be found in [`swift-nio-extras`](https://github.com/apple/swift-nio-extras).
-
-## Usage
-
-#### Create a request
+| Apple's name | What gives it here |
+|---|---|
+| The value of an `HTTPField` | a wrapper that holds a `Field.Value` of ietf-rfc-9110, which keeps octets that are not UTF-8 as they came. The wrapper holds what is Apple's choice: every control character becomes a space, not only the three that RFC 9110 forbids; text values are equal as Swift strings are, so also when their octets differ; a value is coded as ISO Latin 1 |
+| `HTTPField.Name` | Apple's two strings, checked by the token rule of ietf-rfc-9110. The names of the pseudo-header fields are those of ietf-rfc-9113 |
+| `HTTPRequest.Method`, `HTTPResponse.Status` | Apple's types; their values and the kinds of status come from ietf-rfc-9110 and its additional status codes. `QUERY` is Apple's |
+| `HTTP2ErrorCode`, `HTTP3ErrorCode` | wrappers over `Error.Code` of ietf-rfc-9113 and ietf-rfc-9114. The codes of QPACK and of datagrams are Apple's |
+| `HTTPFields`, `HTTPRequest`, `HTTPResponse` and their pseudo-header fields, `init(parsed:)`, `HTTPVersion` | Apple's code: it keeps an indexing strategy with each field, and accepts messages that RFC 9113 calls malformed, which the types of rule.codes refuse |
+| `HTTPRequest.url` and `HTTPTypesFoundation` | Apple's code, over Foundation |
 
 ```swift
-let request = HTTPRequest(method: .get, scheme: "https", authority: "www.example.com", path: "/")
+// Apple's package
+.package(url: "https://github.com/apple/swift-http-types", from: "1.9.0")
+.product(name: "HTTPTypes", package: "swift-http-types")
+
+// This fork
+.package(url: "https://github.com/rule-forks/apple-swift-http-types", branch: "main")
+.product(name: "HTTPTypes", package: "apple-swift-http-types")
 ```
 
-#### Create a request from a Foundation URL
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/apple/swift-http-types`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
 
-```swift
-var request = HTTPRequest(method: .get, url: URL(string: "https://www.example.com/")!)
-request.method = .post
-request.path = "/upload"
+```sh
+swift package config set-mirror --original https://github.com/apple/swift-http-types --mirror https://github.com/rule-forks/apple-swift-http-types
 ```
 
-#### Create a response
+A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes Apple's swift-openapi-runtime 1.13.4 proved these lines on 24 December 2026: with the mirror it builds and runs, and without it SwiftPM refuses two packages with the same modules.
 
-```swift
-let response = HTTPResponse(status: .ok)
-```
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
-#### Access and modify header fields
+The trait `FoundationURL` is on by default, as in Apple's package. Without it, `HTTPTypes` does not link Foundation.
 
-```swift
-extension HTTPField.Name {
-    static let myCustomHeader = Self("My-Custom-Header")!
-}
+The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: every octet in a field value, malformed messages, coding, and status codes and phrases. They pass against Apple's 1.9.0 too.
 
-// Set
-request.headerFields[.userAgent] = "MyApp/1.0"
-request.headerFields[.myCustomHeader] = "custom-value"
-request.headerFields[values: .acceptLanguage] = ["en-US", "zh-Hans-CN"]
+No rule.codes package depends on this one.
 
-// Get
-request.headerFields[.userAgent] // "MyApp/1.0"
-request.headerFields[.myCustomHeader] // "custom-value"
-request.headerFields[.acceptLanguage] // "en-US, zh-Hans-CN"
-request.headerFields[values: .acceptLanguage] // ["en-US", "zh-Hans-CN"]
-```
+## License
 
-#### Use with URLSession
-
-```swift
-var request = HTTPRequest(method: .post, url: URL(string: "https://www.example.com/upload")!)
-request.headerFields[.userAgent] = "MyApp/1.0"
-let (responseBody, response) = try await URLSession.shared.upload(for: request, from: requestBody)
-guard response.status == .created else {
-    // Handle error
-}
-```
-
-#### Use with SwiftNIO
-
-```swift
-channel.configureHTTP2Pipeline(mode: .server) { channel in
-    channel.pipeline.addHandlers([
-        HTTP2FramePayloadToHTTPServerCodec(),
-        ExampleChannelHandler()
-    ])
-}.map { _ in () }
-```
-
-```swift
-final class ExampleChannelHandler: ChannelDuplexHandler {
-    typealias InboundIn = HTTPTypeServerRequestPart
-    typealias OutboundOut = HTTPTypeServerResponsePart
-
-    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-        switch unwrapInboundIn(data) {
-        case .head(let request):
-            // Handle request headers
-        case .body(let body):
-            // Handle request body
-        case .end(let trailers):
-            // Handle complete request
-            let response = HTTPResponse(status: .ok)
-            context.write(wrapOutboundOut(.head(response)), promise: nil)
-            context.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
-        }
-    }
-}
-```
-
-## Developing HTTP Types
-
-For the most part, HTTP Types development is as straightforward as any other SwiftPM project. With that said, we do have a few processes that are worth understanding before you contribute. For details, please see `CONTRIBUTING.md` in this repository.
-
-Please note that all work on HTTP Types is covered by our [Code of Conduct](https://github.com/apple/.github/blob/main/CODE_OF_CONDUCT.md).
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, tests and the code marked above as Apple's are Apple's and the Swift project authors', under the Apache 2.0 licence in `LICENSE-APACHE`, with their notice in `NOTICE` and their contributors in `CONTRIBUTORS.txt`. Each file that comes from the upstream keeps its header, and a changed one says so.

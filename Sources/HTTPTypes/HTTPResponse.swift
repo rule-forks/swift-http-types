@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift open source project
 //
@@ -10,81 +10,49 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-/// An HTTP response message consisting of the ":status" pseudo header field and header fields.
-///
-/// Conveniences are provided to access the status code and its reason phrase.
-@available(HTTPTypes 1.0, *)
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+import IETF_RFC_9110
+import IETF_RFC_9110_Additional_Status_Codes
+
 public struct HTTPResponse: Sendable, Hashable {
-    /// The response status consisting of a 3-digit status code and a reason phrase. The reason
-    /// phrase is ignored by modern HTTP versions.
     public struct Status: Sendable, Hashable, ExpressibleByIntegerLiteral, CustomStringConvertible {
-        /// The 3-digit status code.
         public let code: Int
-        /// The reason phrase.
-        ///
-        /// ISO Latin 1 encoding should be used to serialize and deserialize this string.
+
         public let reasonPhrase: String
 
-        /// Create a custom status from a code and a reason phrase.
-        /// - Parameters:
-        ///   - code: The status code.
-        ///   - reasonPhrase: The optional reason phrase. Invalid characters, including any
-        ///                   characters not representable in ISO Latin 1 encoding, are converted
-        ///                   into space characters.
         public init(code: Int, reasonPhrase: String = "") {
             precondition((0...999).contains(code), "Invalid status code")
-            self.code = code
-            self.reasonPhrase = Self.legalizingReasonPhrase(reasonPhrase)
+            self.init(IETF.RFC.`9110`.Status(code), Self.legalizingReasonPhrase(reasonPhrase))
         }
 
-        @inlinable
-        init(uncheckedCode: Int, reasonPhrase: String) {
-            self.code = uncheckedCode
+        public init(integerLiteral value: Int) {
+            self.init(code: value)
+        }
+
+        init(_ status: IETF.RFC.`9110`.Status, _ reasonPhrase: String) {
+            self.code = status.code
             self.reasonPhrase = reasonPhrase
         }
 
-        /// Create a custom status from an integer literal.
-        /// - Parameter value: The status code.
-        public init(integerLiteral value: Int) {
-            precondition((0...999).contains(value), "Invalid status code")
-            self.code = value
-            self.reasonPhrase = ""
-        }
-
-        /// The first digit of the status code defines the kind of response.
         @frozen public enum Kind {
-            /// The status code is outside the range of 100...599.
             case invalid
-            /// The status code is informational (1xx) and the response is not final.
             case informational
-            /// The status code is successful (2xx).
             case successful
-            /// The status code is a redirection (3xx).
             case redirection
-            /// The status code is a client error (4xx).
             case clientError
-            /// The status code is a server error (5xx).
             case serverError
         }
 
-        /// The kind of the status code.
         public var kind: Kind {
-            switch self.code {
-            case 100...199:
-                return .informational
-            case 200...299:
-                return .successful
-            case 300...399:
-                return .redirection
-            case 400...499:
-                return .clientError
-            case 500...599:
-                return .serverError
-            default:
-                return .invalid
-            }
+            let status = IETF.RFC.`9110`.Status(self.code)
+            if status.isInformational { return .informational }
+            if status.isSuccessful { return .successful }
+            if status.isRedirection { return .redirection }
+            if status.isClientError { return .clientError }
+            return status.isServerError ? .serverError : .invalid
         }
 
         public func hash(into hasher: inout Hasher) {
@@ -100,20 +68,7 @@ public struct HTTPResponse: Sendable, Hashable {
         }
 
         var fieldValue: String {
-            if #available(macOS 11.0, iOS 14.0, watchOS 7.0, tvOS 14.0, *) {
-                return String(unsafeUninitializedCapacity: 3) { buffer in
-                    buffer[0] = UInt8(self.code / 100) + 48
-                    buffer[1] = UInt8((self.code / 10) % 10) + 48
-                    buffer[2] = UInt8(self.code % 10) + 48
-                    return 3
-                }
-            } else {
-                return String([
-                    Character(Unicode.Scalar(UInt8(self.code / 100) + 48)),
-                    Character(Unicode.Scalar(UInt8((self.code / 10) % 10) + 48)),
-                    Character(Unicode.Scalar(UInt8(self.code % 10) + 48)),
-                ])
-            }
+            String(String(1000 + self.code).dropFirst())
         }
 
         static func isValidStatus(_ status: String) -> Bool {
@@ -121,59 +76,38 @@ public struct HTTPResponse: Sendable, Hashable {
         }
 
         static func isValidReasonPhrase(_ reasonPhrase: String) -> Bool {
-            reasonPhrase.utf8.allSatisfy {
-                switch $0 {
-                case 0x09, 0x20:
-                    return true
-                case 0x21...0x7E, 0x80...0xFF:
-                    return true
-                default:
-                    return false
-                }
-            }
+            reasonPhrase.utf8.allSatisfy { $0 == 0x09 || $0 >= 0x20 && $0 != 0x7F }
         }
 
         static func legalizingReasonPhrase(_ reasonPhrase: String) -> String {
-            if self.isValidReasonPhrase(reasonPhrase) {
+            guard !self.isValidReasonPhrase(reasonPhrase) else {
                 return reasonPhrase
-            } else {
-                let scalars = reasonPhrase.unicodeScalars.lazy.map { scala -> UnicodeScalar in
-                    switch scala.value {
-                    case 0x09, 0x20:
-                        return scala
-                    case 0x21...0x7E, 0x80...0xFF:
-                        return scala
-                    default:
-                        return " "
-                    }
-                }
-                var string = ""
-                string.unicodeScalars.append(contentsOf: scalars)
-                return string
             }
+            var string = ""
+            string.unicodeScalars.append(
+                contentsOf: reasonPhrase.unicodeScalars.lazy.map { scalar -> Unicode.Scalar in
+                    scalar.value == 0x09 || (0x20...0xFF).contains(scalar.value) && scalar.value != 0x7F ? scalar : " "
+                }
+            )
+            return string
         }
     }
 
-    /// The status of the response.
-    ///
-    /// A convenient way to access the value of the ":status" pseudo header field and the reason
-    /// phrase.
     public var status: Status {
         get {
-            var codeIterator = self.pseudoHeaderFields.status.value.utf8.makeIterator()
-            let code =
-                Int(codeIterator.next()! - 48) * 100 + Int(codeIterator.next()! - 48) * 10
-                + Int(codeIterator.next()! - 48)
-            return Status(uncheckedCode: code, reasonPhrase: self.pseudoHeaderFields.reasonPhrase)
+            Status(
+                IETF.RFC.`9110`.Status(self.pseudoHeaderFields.status.value.utf8.reduce(0) { $0 * 10 + Int($1 - 0x30) }),
+                self.pseudoHeaderFields.reasonPhrase
+            )
         }
         set {
-            self.pseudoHeaderFields.status.rawValue = HTTPField.Value(unchecked: newValue.fieldValue)
+            self.pseudoHeaderFields.status.octets = HTTPField.Value(unchecked: newValue.fieldValue)
             self.pseudoHeaderFields.reasonPhrase = newValue.reasonPhrase
         }
     }
 
-    /// The pseudo header fields of a response.
     public struct PseudoHeaderFields: Sendable, Hashable {
+        // SAFETY: the storage is private to a value that writes it only while it holds the one reference.
         private final class _Storage: @unchecked Sendable, Hashable {
             var status: HTTPField
             var reasonPhrase: String
@@ -201,9 +135,6 @@ public struct HTTPResponse: Sendable, Hashable {
 
         private var _storage: _Storage
 
-        /// The underlying ":status" pseudo header field.
-        ///
-        /// The value of this field must be 3 ASCII decimal digits.
         public var status: HTTPField {
             get {
                 self._storage.status
@@ -243,23 +174,16 @@ public struct HTTPResponse: Sendable, Hashable {
         }
     }
 
-    /// The pseudo header fields.
     public var pseudoHeaderFields: PseudoHeaderFields
 
-    /// The response header fields.
     public var headerFields: HTTPFields
 
-    /// Create an HTTP response with a status and header fields.
-    /// - Parameters:
-    ///   - status: The status code and an optional reason phrase.
-    ///   - headerFields: The response header fields.
     public init(status: Status, headerFields: HTTPFields = [:]) {
         self.pseudoHeaderFields = .init(status: status)
         self.headerFields = headerFields
     }
 }
 
-@available(HTTPTypes 1.0, *)
 extension HTTPResponse: CustomDebugStringConvertible {
     public var debugDescription: String {
         "\(self.status)"
@@ -268,398 +192,180 @@ extension HTTPResponse: CustomDebugStringConvertible {
 
 #if !hasFeature(Embedded)
 
-@available(HTTPTypes 1.0, *)
-extension HTTPResponse.PseudoHeaderFields: Codable {
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.unkeyedContainer()
-        try container.encode(self.status)
-    }
+    extension HTTPResponse.PseudoHeaderFields: Codable {
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.unkeyedContainer()
+            try container.encode(self.status)
+        }
 
-    public init(from decoder: Decoder) throws {
-        var container = try decoder.unkeyedContainer()
-        var status: HTTPField?
-        while !container.isAtEnd {
-            let field = try container.decode(HTTPField.self)
-            switch field.name {
-            case .status:
-                guard status == nil else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "Multiple \":status\" pseudo header fields"
-                    )
-                }
-                status = field
-            default:
-                guard field.name.rawName.utf8.first == UInt8(ascii: ":") else {
-                    throw DecodingError.dataCorruptedError(
-                        in: container,
-                        debugDescription: "\"\(field)\" is not a pseudo header field"
-                    )
+        public init(from decoder: any Decoder) throws {
+            var container = try decoder.unkeyedContainer()
+            var status: HTTPField?
+            while !container.isAtEnd {
+                let field = try container.decode(HTTPField.self)
+                switch field.name {
+                case .status:
+                    guard status == nil else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "Multiple \":status\" pseudo header fields"
+                        )
+                    }
+                    status = field
+
+                default:
+                    guard field.name.rawName.utf8.first == UInt8(ascii: ":") else {
+                        throw DecodingError.dataCorruptedError(
+                            in: container,
+                            debugDescription: "\"\(field)\" is not a pseudo header field"
+                        )
+                    }
                 }
             }
+            guard let status else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "\":status\" pseudo header field is missing"
+                )
+            }
+            guard HTTPResponse.Status.isValidStatus(status.value) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "\"\(status.value)\" is not a valid status code"
+                )
+            }
+            self.init(status: status)
         }
-        guard let status else {
-            throw DecodingError.dataCorruptedError(
-                in: container,
-                debugDescription: "\":status\" pseudo header field is missing"
-            )
-        }
-        guard HTTPResponse.Status.isValidStatus(status.value) else {
-            throw DecodingError.dataCorruptedError(
-                in: container,
-                debugDescription: "\"\(status.value)\" is not a valid status code"
-            )
-        }
-        self.init(status: status)
-    }
-}
-
-@available(HTTPTypes 1.0, *)
-extension HTTPResponse: Codable {
-    enum CodingKeys: String, CodingKey {
-        case pseudoHeaderFields
-        case headerFields
-        case reasonPhrase
     }
 
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(self.pseudoHeaderFields, forKey: .pseudoHeaderFields)
-        try container.encode(self.pseudoHeaderFields.reasonPhrase, forKey: .reasonPhrase)
-        try container.encode(self.headerFields, forKey: .headerFields)
-    }
-
-    private enum DecodingError: Error {
-        case invalidReasonPhrase(String)
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.pseudoHeaderFields = try container.decode(PseudoHeaderFields.self, forKey: .pseudoHeaderFields)
-        let reasonPhrase = try container.decode(String.self, forKey: .reasonPhrase)
-        guard Status.isValidReasonPhrase(reasonPhrase) else {
-            throw DecodingError.invalidReasonPhrase(reasonPhrase)
+    extension HTTPResponse: Codable {
+        enum CodingKeys: String, CodingKey {
+            case pseudoHeaderFields
+            case headerFields
+            case reasonPhrase
         }
-        self.pseudoHeaderFields.reasonPhrase = reasonPhrase
-        self.headerFields = try container.decode(HTTPFields.self, forKey: .headerFields)
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(self.pseudoHeaderFields, forKey: .pseudoHeaderFields)
+            try container.encode(self.pseudoHeaderFields.reasonPhrase, forKey: .reasonPhrase)
+            try container.encode(self.headerFields, forKey: .headerFields)
+        }
+
+        private enum DecodingError: Swift.Error {
+            case invalidReasonPhrase(String)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.pseudoHeaderFields = try container.decode(PseudoHeaderFields.self, forKey: .pseudoHeaderFields)
+            let reasonPhrase = try container.decode(String.self, forKey: .reasonPhrase)
+            guard Status.isValidReasonPhrase(reasonPhrase) else {
+                throw DecodingError.invalidReasonPhrase(reasonPhrase)
+            }
+            self.pseudoHeaderFields.reasonPhrase = reasonPhrase
+            self.headerFields = try container.decode(HTTPFields.self, forKey: .headerFields)
+        }
     }
-}
 
 #endif
 
-@available(HTTPTypes 1.0, *)
 extension HTTPResponse.Status {
-    // MARK: 1xx
+    public static var `continue`: Self { .init(.`continue`, "Continue") }
 
-    /// 100 Continue
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var `continue`: Self { .init(uncheckedCode: 100, reasonPhrase: "Continue") }
+    public static var switchingProtocols: Self { .init(.switchingProtocols, "Switching Protocols") }
 
-    /// 101 Switching Protocols
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var switchingProtocols: Self { .init(uncheckedCode: 101, reasonPhrase: "Switching Protocols") }
+    public static var earlyHints: Self { .init(.earlyHints, "Early Hints") }
 
-    /// 103 Early Hints
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc8297.html
-    @inlinable
-    public static var earlyHints: Self { .init(uncheckedCode: 103, reasonPhrase: "Early Hints") }
+    public static var ok: Self { .init(.ok, "OK") }
 
-    // MARK: 2xx
+    public static var created: Self { .init(.created, "Created") }
 
-    /// 200 OK
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var ok: Self { .init(uncheckedCode: 200, reasonPhrase: "OK") }
+    public static var accepted: Self { .init(.accepted, "Accepted") }
 
-    /// 201 Created
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var created: Self { .init(uncheckedCode: 201, reasonPhrase: "Created") }
+    public static var nonAuthoritativeInformation: Self { .init(.nonAuthoritativeInformation, "Non-Authoritative Information") }
 
-    /// 202 Accepted
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var accepted: Self { .init(uncheckedCode: 202, reasonPhrase: "Accepted") }
+    public static var noContent: Self { .init(.noContent, "No Content") }
 
-    /// 203 Non-Authoritative Information
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var nonAuthoritativeInformation: Self {
-        .init(uncheckedCode: 203, reasonPhrase: "Non-Authoritative Information")
-    }
+    public static var resetContent: Self { .init(.resetContent, "Reset Content") }
 
-    /// 204 No Content
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var noContent: Self { .init(uncheckedCode: 204, reasonPhrase: "No Content") }
+    public static var partialContent: Self { .init(.partialContent, "Partial Content") }
 
-    /// 205 Reset Content
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var resetContent: Self { .init(uncheckedCode: 205, reasonPhrase: "Reset Content") }
+    public static var multipleChoices: Self { .init(.multipleChoices, "Multiple Choices") }
 
-    /// 206 Partial Content
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var partialContent: Self { .init(uncheckedCode: 206, reasonPhrase: "Partial Content") }
+    public static var movedPermanently: Self { .init(.movedPermanently, "Moved Permanently") }
 
-    // MARK: 3xx
+    public static var found: Self { .init(.found, "Found") }
 
-    /// 300 Multiple Choices
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var multipleChoices: Self { .init(uncheckedCode: 300, reasonPhrase: "Multiple Choices") }
+    public static var seeOther: Self { .init(.seeOther, "See Other") }
 
-    /// 301 Moved Permanently
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var movedPermanently: Self { .init(uncheckedCode: 301, reasonPhrase: "Moved Permanently") }
+    public static var notModified: Self { .init(.notModified, "Not Modified") }
 
-    /// 302 Found
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var found: Self { .init(uncheckedCode: 302, reasonPhrase: "Found") }
+    public static var temporaryRedirect: Self { .init(.temporaryRedirect, "Temporary Redirect") }
 
-    /// 303 See Other
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var seeOther: Self { .init(uncheckedCode: 303, reasonPhrase: "See Other") }
+    public static var permanentRedirect: Self { .init(.permanentRedirect, "Permanent Redirect") }
 
-    /// 304 Not Modified
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var notModified: Self { .init(uncheckedCode: 304, reasonPhrase: "Not Modified") }
+    public static var badRequest: Self { .init(.badRequest, "Bad Request") }
 
-    /// 307 Temporary Redirect
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var temporaryRedirect: Self { .init(uncheckedCode: 307, reasonPhrase: "Temporary Redirect") }
+    public static var unauthorized: Self { .init(.unauthorized, "Unauthorized") }
 
-    /// 308 Permanent Redirect
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var permanentRedirect: Self { .init(uncheckedCode: 308, reasonPhrase: "Permanent Redirect") }
+    public static var forbidden: Self { .init(.forbidden, "Forbidden") }
 
-    // MARK: 4xx
+    public static var notFound: Self { .init(.notFound, "Not Found") }
 
-    /// 400 Bad Request
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var badRequest: Self { .init(uncheckedCode: 400, reasonPhrase: "Bad Request") }
+    public static var methodNotAllowed: Self { .init(.methodNotAllowed, "Method Not Allowed") }
 
-    /// 401 Unauthorized
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var unauthorized: Self { .init(uncheckedCode: 401, reasonPhrase: "Unauthorized") }
+    public static var notAcceptable: Self { .init(.notAcceptable, "Not Acceptable") }
 
-    /// 403 Forbidden
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var forbidden: Self { .init(uncheckedCode: 403, reasonPhrase: "Forbidden") }
+    public static var proxyAuthenticationRequired: Self { .init(.proxyAuthenticationRequired, "Proxy Authentication Required") }
 
-    /// 404 Not Found
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var notFound: Self { .init(uncheckedCode: 404, reasonPhrase: "Not Found") }
+    public static var requestTimeout: Self { .init(.requestTimeout, "Request Timeout") }
 
-    /// 405 Method Not Allowed
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var methodNotAllowed: Self { .init(uncheckedCode: 405, reasonPhrase: "Method Not Allowed") }
+    public static var conflict: Self { .init(.conflict, "Conflict") }
 
-    /// 406 Not Acceptable
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var notAcceptable: Self { .init(uncheckedCode: 406, reasonPhrase: "Not Acceptable") }
+    public static var gone: Self { .init(.gone, "Gone") }
 
-    /// 407 Proxy Authentication Required
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var proxyAuthenticationRequired: Self {
-        .init(uncheckedCode: 407, reasonPhrase: "Proxy Authentication Required")
-    }
+    public static var lengthRequired: Self { .init(.lengthRequired, "Length Required") }
 
-    /// 408 Request Timeout
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var requestTimeout: Self { .init(uncheckedCode: 408, reasonPhrase: "Request Timeout") }
+    public static var preconditionFailed: Self { .init(.preconditionFailed, "Precondition Failed") }
 
-    /// 409 Conflict
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var conflict: Self { .init(uncheckedCode: 409, reasonPhrase: "Conflict") }
+    public static var contentTooLarge: Self { .init(.contentTooLarge, "Content Too Large") }
 
-    /// 410 Gone
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var gone: Self { .init(uncheckedCode: 410, reasonPhrase: "Gone") }
+    public static var uriTooLong: Self { .init(.uriTooLong, "URI Too Long") }
 
-    /// 411 Length Required
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var lengthRequired: Self { .init(uncheckedCode: 411, reasonPhrase: "Length Required") }
+    public static var unsupportedMediaType: Self { .init(.unsupportedMediaType, "Unsupported Media Type") }
 
-    /// 412 Precondition Failed
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var preconditionFailed: Self { .init(uncheckedCode: 412, reasonPhrase: "Precondition Failed") }
+    public static var rangeNotSatisfiable: Self { .init(.rangeNotSatisfiable, "Range Not Satisfiable") }
 
-    /// 413 Content Too Large
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var contentTooLarge: Self { .init(uncheckedCode: 413, reasonPhrase: "Content Too Large") }
+    public static var expectationFailed: Self { .init(.expectationFailed, "Expectation Failed") }
 
-    /// 414 URI Too Long
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var uriTooLong: Self { .init(uncheckedCode: 414, reasonPhrase: "URI Too Long") }
+    public static var misdirectedRequest: Self { .init(.misdirectedRequest, "Misdirected Request") }
 
-    /// 415 Unsupported Media Type
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var unsupportedMediaType: Self { .init(uncheckedCode: 415, reasonPhrase: "Unsupported Media Type") }
+    public static var unprocessableContent: Self { .init(.unprocessableContent, "Unprocessable Content") }
 
-    /// 416 Range Not Satisfiable
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var rangeNotSatisfiable: Self { .init(uncheckedCode: 416, reasonPhrase: "Range Not Satisfiable") }
+    public static var tooEarly: Self { .init(.tooEarly, "Too Early") }
 
-    /// 417 Expectation Failed
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var expectationFailed: Self { .init(uncheckedCode: 417, reasonPhrase: "Expectation Failed") }
+    public static var upgradeRequired: Self { .init(.upgradeRequired, "Upgrade Required") }
 
-    /// 421 Misdirected Request
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var misdirectedRequest: Self { .init(uncheckedCode: 421, reasonPhrase: "Misdirected Request") }
+    public static var preconditionRequired: Self { .init(.preconditionRequired, "Precondition Required") }
 
-    /// 422 Unprocessable Content
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var unprocessableContent: Self { .init(uncheckedCode: 422, reasonPhrase: "Unprocessable Content") }
+    public static var tooManyRequests: Self { .init(.tooManyRequests, "Too Many Requests") }
 
-    /// 425 Too Early
-    @inlinable
-    public static var tooEarly: Self { .init(uncheckedCode: 425, reasonPhrase: "Too Early") }
+    public static var requestHeaderFieldsTooLarge: Self { .init(.requestHeaderFieldsTooLarge, "Request Header Fields Too Large") }
 
-    /// 426 Upgrade Required
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var upgradeRequired: Self { .init(uncheckedCode: 426, reasonPhrase: "Upgrade Required") }
+    public static var unavailableForLegalReasons: Self { .init(.unavailableForLegalReasons, "Unavailable For Legal Reasons") }
 
-    /// 428 Precondition Required
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc6585.html
-    @inlinable
-    public static var preconditionRequired: Self { .init(uncheckedCode: 428, reasonPhrase: "Precondition Required") }
+    public static var internalServerError: Self { .init(.internalServerError, "Internal Server Error") }
 
-    /// 429 Too Many Requests
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc6585.html
-    @inlinable
-    public static var tooManyRequests: Self { .init(uncheckedCode: 429, reasonPhrase: "Too Many Requests") }
+    public static var notImplemented: Self { .init(.notImplemented, "Not Implemented") }
 
-    /// 431 Request Header Fields Too Large
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc6585.html
-    @inlinable
-    public static var requestHeaderFieldsTooLarge: Self {
-        .init(uncheckedCode: 431, reasonPhrase: "Request Header Fields Too Large")
-    }
+    public static var badGateway: Self { .init(.badGateway, "Bad Gateway") }
 
-    /// 451 Unavailable For Legal Reasons
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc7725.html
-    @inlinable
-    public static var unavailableForLegalReasons: Self {
-        .init(uncheckedCode: 451, reasonPhrase: "Unavailable For Legal Reasons")
-    }
+    public static var serviceUnavailable: Self { .init(.serviceUnavailable, "Service Unavailable") }
 
-    // MARK: 5xx
+    public static var gatewayTimeout: Self { .init(.gatewayTimeout, "Gateway Timeout") }
 
-    /// 500 Internal Server Error
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var internalServerError: Self { .init(uncheckedCode: 500, reasonPhrase: "Internal Server Error") }
+    public static var httpVersionNotSupported: Self { .init(.httpVersionNotSupported, "HTTP Version Not Supported") }
 
-    /// 501 Not Implemented
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var notImplemented: Self { .init(uncheckedCode: 501, reasonPhrase: "Not Implemented") }
-
-    /// 502 Bad Gateway
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var badGateway: Self { .init(uncheckedCode: 502, reasonPhrase: "Bad Gateway") }
-
-    /// 503 Service Unavailable
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var serviceUnavailable: Self { .init(uncheckedCode: 503, reasonPhrase: "Service Unavailable") }
-
-    /// 504 Gateway Timeout
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var gatewayTimeout: Self { .init(uncheckedCode: 504, reasonPhrase: "Gateway Timeout") }
-
-    /// 505 HTTP Version Not Supported
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9110.html
-    @inlinable
-    public static var httpVersionNotSupported: Self {
-        .init(uncheckedCode: 505, reasonPhrase: "HTTP Version Not Supported")
-    }
-
-    /// 511 Network Authentication Required
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc6585.html
-    @inlinable
-    public static var networkAuthenticationRequired: Self {
-        .init(uncheckedCode: 511, reasonPhrase: "Network Authentication Required")
-    }
+    public static var networkAuthenticationRequired: Self { .init(.networkAuthenticationRequired, "Network Authentication Required") }
 }

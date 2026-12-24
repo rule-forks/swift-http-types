@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift open source project
 //
@@ -10,10 +10,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-/// An HTTP version.
-@available(HTTPTypes 1.9, *)
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 public struct HTTPVersion: Sendable, Hashable {
     @usableFromInline
     enum Representation: UInt8, Sendable, Hashable {
@@ -30,26 +30,16 @@ public struct HTTPVersion: Sendable, Hashable {
         self.representation = representation
     }
 
-    /// HTTP/1
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9112.html
     @inlinable
     public static var http1: Self { .init(.http1) }
 
-    /// HTTP/2
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9113.html
     @inlinable
     public static var http2: Self { .init(.http2) }
 
-    /// HTTP/3
-    ///
-    /// https://www.rfc-editor.org/rfc/rfc9114.html
     @inlinable
     public static var http3: Self { .init(.http3) }
 }
 
-@available(HTTPTypes 1.9, *)
 extension HTTPVersion: CustomStringConvertible {
     public var description: String {
         switch self.representation {
