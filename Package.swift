@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "apple-swift-http-types",
+    name: "swift-http-types",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),

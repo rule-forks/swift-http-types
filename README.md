@@ -1,4 +1,4 @@
-# apple-swift-http-types
+# swift-http-types
 
 Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
@@ -23,8 +23,8 @@ Code that is written against Apple's library builds against this one when its ma
 .product(name: "HTTPTypes", package: "swift-http-types")
 
 // This fork
-.package(url: "https://github.com/rule-forks/apple-swift-http-types", branch: "main")
-.product(name: "HTTPTypes", package: "apple-swift-http-types")
+.package(url: "https://github.com/rule-forks/swift-http-types", branch: "main")
+.product(name: "HTTPTypes", package: "swift-http-types")
 ```
 
 On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
@@ -36,8 +36,8 @@ platforms: [.macOS("27.0"), .iOS("27.0")]
 SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/apple/swift-http-types`, the root package also sets a mirror, and SwiftPM fetches this fork in its place. SwiftPM reads the address with `.git` at its end as another one, so write the address as the other dependency writes it: set the line that fits, or both:
 
 ```sh
-swift package config set-mirror --original https://github.com/apple/swift-http-types --mirror https://github.com/rule-forks/apple-swift-http-types
-swift package config set-mirror --original https://github.com/apple/swift-http-types.git --mirror https://github.com/rule-forks/apple-swift-http-types
+swift package config set-mirror --original https://github.com/apple/swift-http-types --mirror https://github.com/rule-forks/swift-http-types
+swift package config set-mirror --original https://github.com/apple/swift-http-types.git --mirror https://github.com/rule-forks/swift-http-types
 ```
 
 A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes Apple's swift-openapi-runtime 1.13.4 proved these lines on 24 December 2026: with the mirror it builds and runs, and without it SwiftPM refuses two packages with the same modules.
