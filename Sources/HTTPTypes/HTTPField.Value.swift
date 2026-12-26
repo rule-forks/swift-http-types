@@ -70,12 +70,7 @@ extension HTTPField {
 
         @usableFromInline
         init(notText octets: [UInt8]) {
-            let bytes = octets.map(Byte.init(bitPattern:))
-            if let first = octets.first, let last = octets.last, !Self.isBlank(first), !Self.isBlank(last) {
-                self.init(IETF.RFC.`9110`.Field.Value(received: bytes))
-            } else {
-                self.init(IETF.RFC.`9110`.Field.Value(unchecked: bytes))
-            }
+            self.init(IETF.RFC.`9110`.Field.Value(unchecked: octets.map(Byte.init(bitPattern:))))
         }
 
         @usableFromInline

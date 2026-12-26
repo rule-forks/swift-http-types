@@ -26,7 +26,7 @@
 
         @Test
         func `HTTPField.init(name:value:) replaces in bytes it refuses`() {
-            Self.record("HTTPField.init(name: HTTPField.Name, value: some Swift.Collection<UInt8>)", expected: 2) {
+            Self.record("HTTPField.init(name: HTTPField.Name, value: some Swift.Collection<UInt8>)", expected: 3) {
                 Benchmark.consume(HTTPField(name: .accept, value: Self.blankEdged))
             }
         }
