@@ -35,6 +35,15 @@ extension `HTTPTypes Tests` {
     }
 
     @Test
+    func `octets that are not UTF-8 come back as they were given, also between blanks and from a lazy collection`() {
+        let edged: [UInt8] = [0x20, 0xFF, 0x09]
+        #expect(Self.bytes(HTTPField(name: .accept, lenientValue: edged)) == edged)
+        #expect(Self.bytes(HTTPField(name: .accept, lenientValue: edged.lazy.map { $0 })) == edged)
+        #expect(Self.bytes(HTTPField(name: .accept, value: edged.lazy.map { $0 })) == [0xFF])
+        #expect(!HTTPField.isValidValue(edged.lazy.map { $0 }))
+    }
+
+    @Test
     func `text values are equal as strings, other values by their octets`() {
         #expect(HTTPField(name: .accept, value: "\u{E9}") == HTTPField(name: .accept, value: "e\u{301}"))
         #expect(HTTPField(name: .accept, value: [0xFF]) != HTTPField(name: .accept, value: [0xFE]))

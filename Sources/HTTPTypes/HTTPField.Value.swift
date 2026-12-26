@@ -26,6 +26,7 @@ extension HTTPField {
             self.octets = octets
         }
 
+        @usableFromInline
         init(unchecked text: String) {
             self.init(IETF.RFC.`9110`.Field.Value(unchecked: text))
         }
@@ -35,34 +36,50 @@ extension HTTPField {
             if Self.isValid(text) {
                 self.init(unchecked: text)
             } else {
-                self.init(replacing: text.utf8)
+                self.init(replacing: Array(text.utf8))
             }
         }
 
-        @usableFromInline
+        @inlinable
         init(legalize octets: some Swift.Collection<UInt8>) {
             if Self.isValid(octets) {
-                self.init(IETF.RFC.`9110`.Field.Value(unchecked: octets.lazy.map(Byte.init(bitPattern:))))
+                self.init(unchanged: octets)
             } else {
-                self.init(replacing: octets)
+                self.init(replacing: Array(octets))
+            }
+        }
+
+        @inlinable
+        init(lenient octets: some Swift.Collection<UInt8>) {
+            if octets.contains(where: Self.breaksMessage) {
+                self.init(unchanged: octets.map { Self.breaksMessage($0) ? 0x20 : $0 })
+            } else {
+                self.init(unchanged: octets)
+            }
+        }
+
+        @inlinable
+        init(unchanged octets: some Swift.Collection<UInt8>) {
+            let text = String(decoding: octets, as: UTF8.self)
+            if text.utf8.elementsEqual(octets) {
+                self.init(unchecked: text)
+            } else {
+                self.init(notText: Array(octets))
             }
         }
 
         @usableFromInline
-        init(lenient octets: some Swift.Collection<UInt8>) {
-            self.init(
-                IETF.RFC.`9110`.Field.Value(
-                    unchecked: octets.lazy.map { octet in
-                        switch octet {
-                        case 0x00, 0x0A, 0x0D: Byte(bitPattern: 0x20)
-                        default: Byte(bitPattern: octet)
-                        }
-                    }
-                )
-            )
+        init(notText octets: [UInt8]) {
+            let bytes = octets.map(Byte.init(bitPattern:))
+            if let first = octets.first, let last = octets.last, !Self.isBlank(first), !Self.isBlank(last) {
+                self.init(IETF.RFC.`9110`.Field.Value(received: bytes))
+            } else {
+                self.init(IETF.RFC.`9110`.Field.Value(unchecked: bytes))
+            }
         }
 
-        private init(replacing octets: some Swift.Collection<UInt8>) {
+        @usableFromInline
+        init(replacing octets: [UInt8]) {
             self.init(
                 IETF.RFC.`9110`.Field.Value(
                     received: octets.map { Byte(bitPattern: Self.isLegal($0) ? $0 : 0x20) }
@@ -118,7 +135,7 @@ extension HTTPField.Value {
         Self.isValid(text.utf8)
     }
 
-    @usableFromInline
+    @inlinable
     static func isValid(_ octets: some Swift.Collection<UInt8>) -> Bool {
         var last: UInt8?
         for octet in octets {
@@ -134,12 +151,19 @@ extension HTTPField.Value {
         unsafe self.withUnsafeBytes { unsafe HTTPField.isToken($0) }
     }
 
-    private static func isLegal(_ octet: UInt8) -> Bool {
+    @inlinable
+    static func isLegal(_ octet: UInt8) -> Bool {
         octet == 0x09 || (octet >= 0x20 && octet != 0x7F)
     }
 
-    private static func isBlank(_ octet: UInt8) -> Bool {
+    @inlinable
+    static func isBlank(_ octet: UInt8) -> Bool {
         octet == 0x09 || octet == 0x20
+    }
+
+    @inlinable
+    static func breaksMessage(_ octet: UInt8) -> Bool {
+        octet == 0x00 || octet == 0x0A || octet == 0x0D
     }
 }
 
